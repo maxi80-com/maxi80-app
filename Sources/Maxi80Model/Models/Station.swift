@@ -15,6 +15,11 @@ public struct Station: Sendable, Codable {
   /// the client falls back to its compiled-in defaults. See `FeatureFlags` in the app module.
   public let features: [String: Bool]?
 
+  /// HTTPS URL of the seasonal-covers manifest (`campaigns.json`), or `nil` when the backend does not
+  /// send one (an older backend, or campaigns switched off) or sends something that is not a string.
+  /// The app then shows only its bundled covers.
+  public let campaignsUrl: String?
+
   public init(
     name: String,
     streamUrl: String,
@@ -24,7 +29,8 @@ public struct Station: Sendable, Codable {
     websiteUrl: String,
     donationUrl: String,
     defaultCoverUrl: String,
-    features: [String: Bool]? = nil
+    features: [String: Bool]? = nil,
+    campaignsUrl: String? = nil
   ) {
     self.name = name
     self.streamUrl = streamUrl
@@ -35,6 +41,7 @@ public struct Station: Sendable, Codable {
     self.donationUrl = donationUrl
     self.defaultCoverUrl = defaultCoverUrl
     self.features = features
+    self.campaignsUrl = campaignsUrl
   }
 
   /// Any flag name the backend sends, so `features` can be walked key by key.
@@ -65,6 +72,8 @@ public struct Station: Sendable, Codable {
     websiteUrl = try container.decode(String.self, forKey: .websiteUrl)
     donationUrl = try container.decode(String.self, forKey: .donationUrl)
     defaultCoverUrl = try container.decode(String.self, forKey: .defaultCoverUrl)
+    // Optional and lenient like `features`: a wrong type here must not cost the stream URL.
+    campaignsUrl = (try? container.decodeIfPresent(String.self, forKey: .campaignsUrl)) ?? nil
 
     if let flags = try? container.nestedContainer(keyedBy: FeatureKey.self, forKey: .features) {
       var decoded: [String: Bool] = [:]

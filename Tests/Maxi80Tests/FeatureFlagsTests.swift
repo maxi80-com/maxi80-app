@@ -16,17 +16,6 @@ struct FeatureFlagsTests {
     let flags = FeatureFlags()
 
     #expect(flags.isEnabled(.sleepTimer) == true)
-    #expect(flags.isEnabled(.anniversaryCover) == false)
-  }
-
-  @Test("A backend override turns a default-off flag on")
-  @MainActor
-  func overrideEnablesFlag() {
-    let flags = FeatureFlags()
-
-    flags.update(from: ["anniversary_cover": true])
-
-    #expect(flags.isEnabled(.anniversaryCover) == true)
   }
 
   @Test("A backend override turns a default-on flag off (kill switch)")
@@ -39,37 +28,26 @@ struct FeatureFlagsTests {
     #expect(flags.isEnabled(.sleepTimer) == false)
   }
 
-  @Test("Flags the response doesn't mention keep their defaults")
-  @MainActor
-  func unmentionedFlagsKeepDefaults() {
-    let flags = FeatureFlags()
-
-    flags.update(from: ["anniversary_cover": true])
-
-    #expect(flags.isEnabled(.sleepTimer) == true)
-  }
-
   @Test("Unknown flag names in the response are ignored, not fatal")
   @MainActor
   func unknownFlagsAreIgnored() {
     let flags = FeatureFlags()
 
-    flags.update(from: ["some_future_flag": true, "sleep_timer": false])
+    // `anniversary_cover` is a retired flag that older backends may still send.
+    flags.update(from: ["some_future_flag": true, "anniversary_cover": true, "sleep_timer": false])
 
     #expect(flags.isEnabled(.sleepTimer) == false)
-    #expect(flags.isEnabled(.anniversaryCover) == false)
   }
 
   @Test("A nil update (no features in the response) restores the compiled-in defaults")
   @MainActor
   func nilUpdateRestoresDefaults() {
     let flags = FeatureFlags()
-    flags.update(from: ["sleep_timer": false, "anniversary_cover": true])
+    flags.update(from: ["sleep_timer": false])
 
     flags.update(from: nil)
 
     #expect(flags.isEnabled(.sleepTimer) == true)
-    #expect(flags.isEnabled(.anniversaryCover) == false)
   }
 
   @Test("An empty features object restores the compiled-in defaults")
@@ -87,14 +65,13 @@ struct FeatureFlagsTests {
   @MainActor
   func updateReplacesPreviousOverrides() {
     let flags = FeatureFlags()
-    flags.update(from: ["anniversary_cover": true])
-
     flags.update(from: ["sleep_timer": false])
 
-    // anniversary_cover went unmentioned by the newer response, so it must fall back to its
-    // default rather than keep the stale `true`.
-    #expect(flags.isEnabled(.anniversaryCover) == false)
-    #expect(flags.isEnabled(.sleepTimer) == false)
+    flags.update(from: ["some_future_flag": true])
+
+    // sleep_timer went unmentioned by the newer response, so it must fall back to its default
+    // rather than keep the stale `false`.
+    #expect(flags.isEnabled(.sleepTimer) == true)
   }
 
   @Test("Every declared flag has a compiled-in default")
@@ -109,7 +86,6 @@ struct FeatureFlagsTests {
 
   @Test("Flag raw values are the lower_snake_case names the backend sends")
   func rawValuesMatchBackendContract() {
-    #expect(FeatureFlags.Flag.anniversaryCover.rawValue == "anniversary_cover")
     #expect(FeatureFlags.Flag.sleepTimer.rawValue == "sleep_timer")
   }
 }

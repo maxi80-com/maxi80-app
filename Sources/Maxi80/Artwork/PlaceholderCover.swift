@@ -20,47 +20,41 @@ struct PlaceholderCover: Equatable, Sendable {
       imageName: "NoCover-c", dominantColor: Color(red: 61 / 255, green: 42 / 255, blue: 28 / 255)),
   ]
 
-  /// The 25th-anniversary covers (issue #71), which join the pool only while the
-  /// `anniversary_cover` flag is on so the celebration artwork can be switched off once the window
-  /// closes without shipping a build. Kept out of `all` rather than filtered back out of it, so the
-  /// default pool needs no knowledge of the flag.
-  static let anniversary: [PlaceholderCover] = [
-    PlaceholderCover(
-      imageName: "NoCover-25ans",
-      dominantColor: Color(red: 47 / 255, green: 31 / 255, blue: 55 / 255)),
-    PlaceholderCover(
-      imageName: "NoCover-25ans-2",
-      dominantColor: Color(red: 84 / 255, green: 50 / 255, blue: 65 / 255)),
-    PlaceholderCover(
-      imageName: "NoCover-25ans-3",
-      dominantColor: Color(red: 76 / 255, green: 53 / 255, blue: 57 / 255)),
-    PlaceholderCover(
-      imageName: "NoCover-25ans-4",
-      dominantColor: Color(red: 82 / 255, green: 68 / 255, blue: 89 / 255)),
-  ]
+  /// Background color of the seasonal covers (see `scripts/campaigns/make-cover.py` in the backend
+  /// repo), standing in for a sampled dominant color: those images are downloaded after launch.
+  private static let remoteDominantColor = Color(red: 14 / 255, green: 9 / 255, blue: 26 / 255)
+
+  /// A seasonal cover downloaded from `url`. Its `imageName` is the URL itself, which is how every
+  /// consumer tells it from a bundled asset name (`isRemote`).
+  static func remote(url: String) -> PlaceholderCover {
+    PlaceholderCover(imageName: url, dominantColor: remoteDominantColor)
+  }
+
+  /// Whether `imageName` is the URL of a downloaded cover rather than the name of a bundled asset.
+  static func isRemote(_ imageName: String) -> Bool {
+    imageName.hasPrefix("https://")
+  }
 
   /// The cover to show when there is nothing to pick for yet — before the first song of a session.
   static let `default` = all[0]
 
-  /// The covers a coverless song may be given. **The one place the `anniversary_cover` flag is
-  /// read** (issue #71): every generic cover — the now slot's and every history entry's — comes from
-  /// this pool, so gating it here gates the feature everywhere without a second flag check.
+  /// The covers a coverless song may be given: the bundled generic ones plus the covers of every
+  /// active campaign. Every generic cover (the now slot's and every history entry's) comes from
+  /// this pool, so a campaign needs no other hook.
   ///
-  /// Which flag that is belongs here, not to callers: they ask for a cover and get whichever ones are
-  /// currently eligible. Resolved per call, not once, because flags arrive with the station response,
-  /// well after the app's objects are built. The parameter exists only so tests can inject a store
-  /// instead of mutating the process-wide one; production calls it bare.
+  /// Resolved per call, not once, because campaigns arrive with the station response, well after the
+  /// app's objects are built. The parameter exists only so tests can inject a store instead of
+  /// mutating the process-wide one; production calls it bare.
   @MainActor
-  static func pool(for featureFlags: FeatureFlags = .shared) -> [PlaceholderCover] {
-    guard featureFlags.isEnabled(.anniversaryCover) else { return all }
-    return all + anniversary
+  static func pool(campaigns: CampaignCovers = .shared) -> [PlaceholderCover] {
+    all + campaigns.covers
   }
 
-  /// One cover at random from the flag-resolved pool. Call only where a coverless entry is
-  /// *created*, never from a SwiftUI computed property — a roll during rendering would give the same
-  /// song a new cover on every redraw.
+  /// One cover at random from the pool. Call only where a coverless entry is *created*, never from a
+  /// SwiftUI computed property: a roll during rendering would give the same song a new cover on every
+  /// redraw.
   @MainActor
-  static func random(for featureFlags: FeatureFlags = .shared) -> PlaceholderCover {
-    pool(for: featureFlags).randomElement() ?? `default`
+  static func random(campaigns: CampaignCovers = .shared) -> PlaceholderCover {
+    pool(campaigns: campaigns).randomElement() ?? `default`
   }
 }

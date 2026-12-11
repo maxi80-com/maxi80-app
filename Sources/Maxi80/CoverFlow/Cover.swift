@@ -7,3 +7,13 @@ struct Cover: Identifiable, Equatable {
   /// Bundled asset name (startup placeholder). `nil` for played songs.
   var assetName: String? = nil
 }
+
+extension Cover {
+  /// A generic cover for `imageName`: the URL of a downloaded seasonal cover, or the name of a bundled
+  /// asset. The one place that tells the two apart for the carousel.
+  static func generic(id: String, imageName: String) -> Cover {
+    PlaceholderCover.isRemote(imageName)
+      ? Cover(id: id, artworkURL: imageName)
+      : Cover(id: id, assetName: imageName)
+  }
+}
