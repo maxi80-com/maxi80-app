@@ -144,7 +144,7 @@ public final class RadioPlayerViewModel {
       // is why no cover is ever blank. Read, never picked, here: this re-runs on every render.
       switch entry.cover {
       case .artwork(let url): Cover(id: entry.id, artworkURL: url)
-      case .generic(let assetName): Cover(id: entry.id, assetName: assetName)
+      case .generic(let imageName): Cover.generic(id: entry.id, imageName: imageName)
       case .pending: Cover(id: entry.id)
       }
     }
@@ -153,11 +153,9 @@ public final class RadioPlayerViewModel {
     // is the one already handed to this song's history entry, so it doesn't change as the song
     // slides left into history.
     let nowArtworkURL = coordinator.currentArtwork.flatMap { $0.isDefault ? nil : $0.url }
-    let nowSlot = Cover(
-      id: Self.nowSlotID,
-      artworkURL: nowArtworkURL,
-      assetName: nowArtworkURL == nil ? coordinator.nowPlaceholderCover : nil
-    )
+    let nowSlot =
+      nowArtworkURL.map { Cover(id: Self.nowSlotID, artworkURL: $0) }
+      ?? Cover.generic(id: Self.nowSlotID, imageName: coordinator.nowPlaceholderCover)
 
     let all = past + [nowSlot]
     // Keep the canonical model in lockstep with what the renderer sees. Safe to call from a

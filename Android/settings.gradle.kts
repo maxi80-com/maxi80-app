@@ -1,5 +1,14 @@
 // This gradle project is part of a conventional Skip app project.
 pluginManagement {
+    // Declared explicitly so the Gradle Plugin Portal, which hosts the settings plugins below
+    // (`foojay-resolver-convention`), is always searched, even when the environment (a CI runner
+    // mirror, for example) presets other plugin repositories.
+    repositories {
+        gradlePluginPortal()
+        google()
+        mavenCentral()
+    }
+
     // Initialize the Skip plugin folder and perform a pre-build for non-Xcode builds
     val pluginPath = File.createTempFile("skip-plugin-path", ".tmp")
 

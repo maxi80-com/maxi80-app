@@ -30,17 +30,13 @@ public final class FeatureFlags {
   /// Known flags. Raw values are the `lower_snake_case` names the backend sends; adding a case here
   /// requires a matching entry in `defaults`, which `FeatureFlagsTests` enforces.
   public enum Flag: String, CaseIterable, Sendable {
-    case anniversaryCover = "anniversary_cover"
     case sleepTimer = "sleep_timer"
   }
 
   /// Compiled-in, ship-safe values used until (and unless) the backend says otherwise.
-  private let defaults: [Flag: Bool] = [
-    // Off until the backend turns it on for the celebration window (consumer arrives with #71).
-    .anniversaryCover: false,
-    // Already shipped — the flag is a kill switch, so it must default on.
-    .sleepTimer: true,
-  ]
+  ///
+  /// `sleepTimer` already shipped, so it is a kill switch and must default on.
+  private let defaults: [Flag: Bool] = [.sleepTimer: true]
 
   /// Backend overrides from the last station load, keyed by raw flag name. Unknown keys are kept but
   /// never read, so the backend may enable a flag before the client build that consumes it exists.

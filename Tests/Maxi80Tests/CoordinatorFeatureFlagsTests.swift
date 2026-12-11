@@ -66,11 +66,11 @@ struct CoordinatorFeatureFlagsTests {
   func appliesFlagsFromAPI() async {
     let flags = FeatureFlags()
     let (coordinator, _) = makeCoordinator(
-      stationJSON: Self.stationJSON(features: #"{ "anniversary_cover": true }"#), flags: flags)
+      stationJSON: Self.stationJSON(features: #"{ "sleep_timer": false }"#), flags: flags)
 
     await coordinator.loadStation()
 
-    #expect(flags.isEnabled(.anniversaryCover) == true)
+    #expect(flags.isEnabled(.sleepTimer) == false)
   }
 
   @Test("A station response without a features object leaves the compiled-in defaults in charge")
@@ -80,11 +80,10 @@ struct CoordinatorFeatureFlagsTests {
     let (coordinator, _) = makeCoordinator(stationJSON: Self.stationJSON(), flags: flags)
     // Seed non-default values first, so the assertions below can only pass if `loadStation()`
     // actually applies the (absent) features — a fresh store would satisfy them for free.
-    flags.update(from: ["anniversary_cover": true, "sleep_timer": false])
+    flags.update(from: ["sleep_timer": false])
 
     await coordinator.loadStation()
 
-    #expect(flags.isEnabled(.anniversaryCover) == false)
     #expect(flags.isEnabled(.sleepTimer) == true)
   }
 
@@ -93,11 +92,10 @@ struct CoordinatorFeatureFlagsTests {
   func defaultsWhenStationLoadFails() async {
     let flags = FeatureFlags()
     let (coordinator, _) = makeCoordinator(stationJSON: nil, flags: flags)
-    flags.update(from: ["anniversary_cover": true, "sleep_timer": false])
+    flags.update(from: ["sleep_timer": false])
 
     await coordinator.loadStation()
 
-    #expect(flags.isEnabled(.anniversaryCover) == false)
     #expect(flags.isEnabled(.sleepTimer) == true)
   }
 
@@ -106,17 +104,17 @@ struct CoordinatorFeatureFlagsTests {
   func cachedFlagsSurviveAFailedReload() async {
     let flags = FeatureFlags()
     let (coordinator, apiClient) = makeCoordinator(
-      stationJSON: Self.stationJSON(features: #"{ "anniversary_cover": true }"#), flags: flags)
+      stationJSON: Self.stationJSON(features: #"{ "sleep_timer": false }"#), flags: flags)
 
     await coordinator.loadStation()
-    #expect(flags.isEnabled(.anniversaryCover) == true)
+    #expect(flags.isEnabled(.sleepTimer) == false)
 
     // Backend now unreachable — the coordinator falls back to the cached station, which still
     // carries the flags it was fetched with.
     await apiClient.setStationJSON(nil)
     await coordinator.loadStation()
 
-    #expect(flags.isEnabled(.anniversaryCover) == true)
+    #expect(flags.isEnabled(.sleepTimer) == false)
   }
 
   @Test("A reload that drops a flag from the response reverts it to its default")
@@ -124,16 +122,16 @@ struct CoordinatorFeatureFlagsTests {
   func reloadWithoutFlagRevertsToDefault() async {
     let flags = FeatureFlags()
     let (coordinator, apiClient) = makeCoordinator(
-      stationJSON: Self.stationJSON(features: #"{ "anniversary_cover": true }"#), flags: flags)
+      stationJSON: Self.stationJSON(features: #"{ "sleep_timer": false }"#), flags: flags)
 
     await coordinator.loadStation()
-    #expect(flags.isEnabled(.anniversaryCover) == true)
+    #expect(flags.isEnabled(.sleepTimer) == false)
 
-    // The celebration window closed: the backend stopped sending the flag.
+    // The backend stopped sending the flag.
     await apiClient.setStationJSON(Self.stationJSON())
     await coordinator.loadStation()
 
-    #expect(flags.isEnabled(.anniversaryCover) == false)
+    #expect(flags.isEnabled(.sleepTimer) == true)
   }
 
   @Test("A malformed features payload keeps the station usable and falls back to defaults")
@@ -141,12 +139,11 @@ struct CoordinatorFeatureFlagsTests {
   func malformedFeaturesKeepStationUsable() async {
     let flags = FeatureFlags()
     let (coordinator, _) = makeCoordinator(
-      stationJSON: Self.stationJSON(features: #"{ "anniversary_cover": "yes" }"#), flags: flags)
+      stationJSON: Self.stationJSON(features: #"{ "sleep_timer": "no" }"#), flags: flags)
 
     await coordinator.loadStation()
 
     #expect(coordinator.station?.streamUrl == "https://audio1.maxi80.com")
-    #expect(flags.isEnabled(.anniversaryCover) == false)
     #expect(flags.isEnabled(.sleepTimer) == true)
   }
 
