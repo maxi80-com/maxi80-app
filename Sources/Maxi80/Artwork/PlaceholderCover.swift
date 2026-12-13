@@ -1,33 +1,21 @@
-import Maxi80Model
-import SwiftUI
-
-/// One of the generic "Maxi'80" covers shown before any song has played, paired with the
-/// dominant color sampled from that image (precomputed so the startup gradient is consistent
-/// on both iOS and Android — Android has no runtime image-color APIs).
+/// A generic "Maxi'80" cover shown for a song that has no artwork of its own, and before any song has
+/// played. Either one of the bundled covers or a seasonal cover downloaded from a campaign.
 struct PlaceholderCover: Equatable, Sendable {
-  /// Asset name in the module bundle.
+  /// The cover's identity: an asset name in the module bundle, or, for a downloaded seasonal cover,
+  /// the image's `https://` URL (see `isRemote`).
   let imageName: String
-  /// Dominant color of the image, driving the startup background gradient.
-  let dominantColor: Color
 
-  /// The bundled generic covers with their sampled dominant colors.
+  /// The bundled generic covers.
   static let all: [PlaceholderCover] = [
-    PlaceholderCover(
-      imageName: "NoCover-a", dominantColor: Color(red: 96 / 255, green: 81 / 255, blue: 72 / 255)),
-    PlaceholderCover(
-      imageName: "NoCover-b", dominantColor: Color(red: 69 / 255, green: 67 / 255, blue: 67 / 255)),
-    PlaceholderCover(
-      imageName: "NoCover-c", dominantColor: Color(red: 61 / 255, green: 42 / 255, blue: 28 / 255)),
+    PlaceholderCover(imageName: "NoCover-a"),
+    PlaceholderCover(imageName: "NoCover-b"),
+    PlaceholderCover(imageName: "NoCover-c"),
   ]
-
-  /// Background color of the seasonal covers (see `scripts/campaigns/make-cover.py` in the backend
-  /// repo), standing in for a sampled dominant color: those images are downloaded after launch.
-  private static let remoteDominantColor = Color(red: 14 / 255, green: 9 / 255, blue: 26 / 255)
 
   /// A seasonal cover downloaded from `url`. Its `imageName` is the URL itself, which is how every
   /// consumer tells it from a bundled asset name (`isRemote`).
   static func remote(url: String) -> PlaceholderCover {
-    PlaceholderCover(imageName: url, dominantColor: remoteDominantColor)
+    PlaceholderCover(imageName: url)
   }
 
   /// Whether `imageName` is the URL of a downloaded cover rather than the name of a bundled asset.
