@@ -15,7 +15,7 @@
 /// down so the suite stays in milliseconds instead of seconds.
 ///
 /// `featureFlags` defaults to a fresh store (compiled-in defaults) rather than `.shared`, so no test
-/// can leak a flag override into another.
+/// can leak a flag override into another. `campaignCovers` likewise defaults to an empty store.
 @MainActor
 func makeTestCoordinator(
   apiClient: (any APIClientProtocol)? = nil,
@@ -23,6 +23,7 @@ func makeTestCoordinator(
   shareService: FakeSharing? = nil,
   nowPlaying: FakeNowPlayingPublisher? = nil,
   featureFlags: FeatureFlags? = nil,
+  campaignCovers: CampaignCovers? = nil,
   reconnectConfirmationDelay: UInt64 = 3_000_000_000,
   reconnectTimeScale: Double = 1.0,
   sleepFadeDuration: UInt64 = 2_500_000_000,
@@ -37,6 +38,7 @@ func makeTestCoordinator(
     artworkService: ArtworkService(apiClient: client),
     shareService: shareService ?? FakeSharing(),
     featureFlags: featureFlags ?? FeatureFlags(),
+    campaignCovers: campaignCovers ?? CampaignCovers(),
     reconnectConfirmationDelay: reconnectConfirmationDelay,
     reconnectTimeScale: reconnectTimeScale,
     sleepFadeDuration: sleepFadeDuration,

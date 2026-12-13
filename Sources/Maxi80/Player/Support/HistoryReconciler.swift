@@ -16,6 +16,8 @@ private let logger = Logger(subsystem: "com.stormacq.maxi80", category: "History
 struct HistoryReconciler {
 
   let artworkService: ArtworkService
+  /// Where the seasonal covers for coverless songs come from.
+  let campaignCovers: CampaignCovers
 
   /// The outcome of a merge: the list to install, plus what changed, for the caller to log.
   struct MergeResult {
@@ -115,7 +117,9 @@ struct HistoryReconciler {
     return entries.enumerated().map { index, entry -> HistoryEntry in
       var copy = entry
       let url = urlByIndex[index] ?? nil
-      copy.cover = url.map(CoverSource.artwork) ?? .generic(PlaceholderCover.random().imageName)
+      copy.cover =
+        url.map(CoverSource.artwork)
+        ?? .generic(PlaceholderCover.random(campaigns: campaignCovers).imageName)
       return copy
     }
   }

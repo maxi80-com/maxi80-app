@@ -115,4 +115,25 @@ struct StationFeaturesDecodingTests {
 
     #expect(decoded.features?["anniversary_cover"] == true)
   }
+
+  @Test("The campaigns manifest URL is decoded when the backend sends one")
+  func decodesCampaignsUrl() throws {
+    let json = Self.stationJSON(features: "null").replacingOccurrences(
+      of: "\"features\": null",
+      with: #""campaignsUrl": "https://cdn.example.com/campaigns/campaigns.json""#)
+    let station = try Self.decode(json)
+
+    #expect(station.campaignsUrl == "https://cdn.example.com/campaigns/campaigns.json")
+  }
+
+  @Test("A missing or wrongly typed campaignsUrl is nil and does not fail the station")
+  func campaignsUrlIsLenient() throws {
+    #expect(try Self.decode(Self.stationJSON(features: nil)).campaignsUrl == nil)
+
+    let wrongType = Self.stationJSON(features: "null").replacingOccurrences(
+      of: "\"features\": null", with: #""campaignsUrl": 42"#)
+    let station = try Self.decode(wrongType)
+    #expect(station.campaignsUrl == nil)
+    #expect(station.streamUrl == "https://audio1.maxi80.com")
+  }
 }

@@ -33,6 +33,8 @@ public final class RadioPlayerCoordinator {
   private let shareService: any Sharing
   @ObservationIgnored
   private let featureFlags: FeatureFlags
+  @ObservationIgnored
+  private let campaignCovers: CampaignCovers
 
   // MARK: - Observable State
 
@@ -65,11 +67,12 @@ public final class RadioPlayerCoordinator {
   /// Read off the newest history entry rather than stored: that entry *is* the current song (it's
   /// appended/healed the moment the song's artwork resolves), so the cover on screen is by
   /// construction the one the song keeps as it slides left into history (issue #70) — no second copy
-  /// to keep in step. Falls back to the default cover when the newest entry has real artwork or
-  /// history is still empty, which is also what the now slot shows before the first song.
+  /// to keep in step. Falls back to the initial cover (`PlaceholderCover.initial`) when the newest entry
+  /// has real artwork or history is still empty, which is also what the now slot shows before the
+  /// first song.
   var nowPlaceholderCover: String {
     guard case .generic(let imageName) = history.last?.cover else {
-      return PlaceholderCover.default.imageName
+      return PlaceholderCover.initial(campaigns: campaignCovers).imageName
     }
     return imageName
   }
@@ -122,6 +125,7 @@ public final class RadioPlayerCoordinator {
     artworkService: ArtworkService,
     shareService: any Sharing,
     featureFlags: FeatureFlags = .shared,
+    campaignCovers: CampaignCovers = .shared,
     reconnectConfirmationDelay: UInt64 = 3_000_000_000,
     reconnectTimeScale: Double = 1.0,
     sleepFadeDuration: UInt64 = 2_500_000_000,
@@ -133,11 +137,13 @@ public final class RadioPlayerCoordinator {
     self.artworkService = artworkService
     self.shareService = shareService
     self.featureFlags = featureFlags
+    self.campaignCovers = campaignCovers
     self.reconnectConfirmationDelay = reconnectConfirmationDelay
     self.reconnectionManager = ReconnectionManager(timeScale: reconnectTimeScale)
     self.sleepTimer = SleepTimerManager(player: player, fadeDuration: sleepFadeDuration)
     self.artworkRetry = ArtworkRetryManager(artworkService: artworkService)
-    self.reconciler = HistoryReconciler(artworkService: artworkService)
+    self.reconciler = HistoryReconciler(
+      artworkService: artworkService, campaignCovers: campaignCovers)
     self.injectedPlaceholderArtworkURL = placeholderArtworkURL
 
     // Assigned here rather than injected: the handlers capture `self`, which can't exist while the
@@ -377,6 +383,11 @@ public final class RadioPlayerCoordinator {
     // all → compiled-in defaults).
     featureFlags.update(from: station?.features)
 
+    // Fetch the seasonal covers before history is populated, so the generic covers handed to
+    // coverless history entries already include them. The fetch has a short timeout and every
+    // failure leaves the bundled covers in charge.
+    await campaignCovers.refresh(manifestURL: station?.campaignsUrl)
+
     // Populate the history carousel at launch without blocking station display.
     refreshHistory()
   }
@@ -513,7 +524,7 @@ public final class RadioPlayerCoordinator {
       // Keyed on `isDefault`, not on the URL: a default-cover result can still carry one, and that
       // generic remote image is exactly what our own bundled covers replace.
       cover: artwork.isDefault
-        ? .generic(PlaceholderCover.random().imageName)
+        ? .generic(PlaceholderCover.random(campaigns: campaignCovers).imageName)
         : artwork.url.map(CoverSource.artwork) ?? .pending,
       colors: artwork.rgb.map { ArtworkColors(uniform: $0) }
     )
@@ -601,7 +612,9 @@ public final class RadioPlayerCoordinator {
       // The cover the now slot is actually displaying. Read off the current entry via
       // `nowPlaceholderCover` — never re-rolled here, or the card and the carousel would show
       // different covers for the same song.
-      artworkAssetName: substitutingPlaceholder ? nowPlaceholderCover : nil,
+      // A seasonal cover has no bundled asset to name: it travels as the URL above instead.
+      artworkAssetName: substitutingPlaceholder && !PlaceholderCover.isRemote(nowPlaceholderCover)
+        ? nowPlaceholderCover : nil,
       isPlaying: isPlaying
     )
   }
@@ -615,8 +628,10 @@ public final class RadioPlayerCoordinator {
   /// pool member is written at most once per launch, and a repeat publish for the same cover costs
   /// a dictionary lookup.
   private var placeholderArtworkFileURL: String? {
-    if let injectedPlaceholderArtworkURL { return injectedPlaceholderArtworkURL }
     let imageName = nowPlaceholderCover
+    // A seasonal cover is already a URL both system Now Playing sinks can load: nothing to write.
+    if PlaceholderCover.isRemote(imageName) { return imageName }
+    if let injectedPlaceholderArtworkURL { return injectedPlaceholderArtworkURL }
     if let cached = placeholderArtworkFileURLs[imageName] { return cached }
     let url = materializePlaceholderArtwork(named: imageName)
     placeholderArtworkFileURLs[imageName] = url

@@ -63,8 +63,8 @@ import Foundation
         player.replaceMediaItem(player.getCurrentMediaItemIndex(), updated)
       }
 
-      /// Map a bundled cover asset name (`NoCover-25ans-2`) to its Android drawable resource name
-      /// (`nocover_25ans_2`). Android resource names allow only lowercase, digits and underscores,
+      /// Map a bundled cover asset name (`NoCover-b`) to its Android drawable resource name
+      /// (`nocover_b`). Android resource names allow only lowercase, digits and underscores,
       /// so the asset catalog's mixed case and hyphens are normalized. Returns nil for a name with
       /// no shipped drawable, so the caller falls back to the station logo rather than publishing a
       /// URI that media3 cannot resolve.
