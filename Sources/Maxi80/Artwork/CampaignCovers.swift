@@ -13,14 +13,16 @@ private let logger = Logger(subsystem: "com.stormacq.maxi80", category: "Campaig
 /// The seasonal covers currently on offer, read from the `campaigns.json` manifest the backend points
 /// to in its `/station` response (`Station.campaignsUrl`).
 ///
-/// A *campaign* is a named set of cover images with an optional date window. While one is active, its
-/// covers join the generic covers a coverless song may be given (see `PlaceholderCover.pool`). The
-/// covers are downloaded from the manifest's host, so a season can start, change or stop without an
-/// app update.
+/// A *campaign* is a named set of cover images with an optional date window. While at least one cover
+/// is available, those covers replace the bundled generic ones for coverless songs (see
+/// `PlaceholderCover.pool`). The covers are downloaded from the manifest's host, so a season can
+/// start, change or stop without an app update.
 ///
-/// Every degraded path leaves the app on its bundled generic covers: no manifest URL, no network, an
-/// unreadable manifest or no active campaign all give an empty `covers` list. Nothing is persisted;
-/// the manifest is fetched fresh at each station load.
+/// A cover is offered only once its image has been downloaded successfully, which also warms the URL
+/// cache so it shows instantly. Every degraded path leaves the app on its bundled generic covers: no
+/// manifest URL, no network, an unreadable manifest, no active campaign, or no image that downloads
+/// all give an empty `covers` list. Nothing is persisted; the manifest is fetched fresh at each
+/// station load.
 ///
 /// `@Observable` for the same reason as `FeatureFlags`: a view that reads `covers` re-renders when
 /// the manifest lands.
@@ -31,22 +33,24 @@ public final class CampaignCovers {
   /// Process-wide instance, applied by `RadioPlayerCoordinator.loadStation()`.
   public static let shared = CampaignCovers()
 
-  /// The covers of every campaign that is enabled and inside its date window, as generic covers
-  /// whose `imageName` is the image's `https://` URL.
+  /// The covers of every active campaign whose image downloaded, as generic covers whose `imageName`
+  /// is the image's `https://` URL.
   private(set) var covers: [PlaceholderCover] = []
 
   /// Deliberately not `public`: production code shares `shared`. Tests build their own via
   /// `@testable import`.
   init() {}
 
-  /// Downloads and applies the manifest at `manifestURL`. A nil, malformed or non-HTTPS URL, or a
-  /// failed download, clears the covers.
+  /// Downloads the manifest at `manifestURL`, then each cover image it lists for today, and applies
+  /// the covers whose image downloaded. A nil, malformed or non-HTTPS URL, or a failed manifest
+  /// download, clears the covers.
   ///
-  /// `fetch` and `today` are injectable so tests need neither a network nor the real clock;
-  /// production passes neither.
+  /// `fetch`, `fetchImage` and `today` are injectable so tests need neither a network nor the real
+  /// clock; production passes none of them.
   func refresh(
     manifestURL: String?,
     fetch: @Sendable (URL) async -> Data? = CampaignCovers.download,
+    fetchImage: @escaping @Sendable (URL) async -> Data? = CampaignCovers.downloadImage,
     today: String = CampaignManifest.todayInParis()
   ) async {
     guard let manifestURL, let url = URL(string: manifestURL), CampaignManifest.isHTTPS(url) else {
@@ -58,7 +62,8 @@ public final class CampaignCovers {
       apply([])
       return
     }
-    apply(CampaignManifest.activeCoverURLs(from: data, manifestURL: url, today: today))
+    let wanted = CampaignManifest.activeCoverURLs(from: data, manifestURL: url, today: today)
+    apply(await Self.downloadable(wanted, using: fetchImage))
   }
 
   private func apply(_ urls: [String]) {
@@ -69,14 +74,41 @@ public final class CampaignCovers {
     logger.info("campaign covers applied: \(incoming.count)")
   }
 
-  /// The production fetch: a plain GET with a short timeout, accepting only a small 200 response. A
-  /// slow or oversized manifest costs the seasonal covers, never the launch.
+  /// The subset of `urls` whose image downloads, in the original order. Downloads run together.
+  private nonisolated static func downloadable(
+    _ urls: [String], using fetchImage: @escaping @Sendable (URL) async -> Data?
+  ) async -> [String] {
+    await withTaskGroup(of: (Int, Bool).self) { group in
+      for (index, text) in urls.enumerated() {
+        group.addTask {
+          guard let url = URL(string: text), let data = await fetchImage(url) else {
+            return (index, false)
+          }
+          return (index, !data.isEmpty)
+        }
+      }
+      var ok = Set<Int>()
+      for await (index, success) in group where success { ok.insert(index) }
+      return urls.enumerated().filter { ok.contains($0.offset) }.map(\.element)
+    }
+  }
+
+  /// The production manifest fetch: a plain GET with a short timeout, accepting only a small 200
+  /// response. A slow or oversized manifest costs the seasonal covers, never the launch.
   static let download: @Sendable (URL) async -> Data? = { url in
+    await get(url, maxBytes: CampaignManifest.maxManifestBytes)
+  }
+
+  /// The production image fetch: like `download`, with room for a full-size cover.
+  static let downloadImage: @Sendable (URL) async -> Data? = { url in
+    await get(url, maxBytes: CampaignManifest.maxImageBytes)
+  }
+
+  private nonisolated static func get(_ url: URL, maxBytes: Int) async -> Data? {
     var request = URLRequest(url: url)
-    request.timeoutInterval = 5
+    request.timeoutInterval = 8
     guard let (data, response) = try? await URLSession.shared.data(for: request),
-      let http = response as? HTTPURLResponse, http.statusCode == 200,
-      data.count <= CampaignManifest.maxManifestBytes
+      let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= maxBytes
     else { return nil }
     return data
   }
@@ -98,6 +130,8 @@ enum CampaignManifest {
 
   /// Largest manifest accepted, in bytes. The real one is well under 2 KB.
   static let maxManifestBytes = 64 * 1024
+  /// Largest cover image accepted, in bytes. The real ones are about 700 KB.
+  static let maxImageBytes = 4 * 1024 * 1024
   /// Most covers read from one manifest, so a runaway file cannot flood the cover pool.
   static let maxCovers = 24
 

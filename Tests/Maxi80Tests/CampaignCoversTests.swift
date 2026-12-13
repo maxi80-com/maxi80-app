@@ -143,22 +143,54 @@ struct CampaignCoversTests {
 
   // MARK: - The store and the pool
 
-  @Test("Refreshing applies the active covers to the pool")
+  private static let png = Data([0x89, 0x50, 0x4E, 0x47])
+  private static let manifestData = Data(manifest.utf8)
+
+  @Test("Active campaign covers replace the bundled ones in the pool")
   @MainActor
-  func refreshFeedsThePool() async {
+  func campaignReplacesBundledPool() async {
     let campaigns = CampaignCovers()
 
     await campaigns.refresh(
-      manifestURL: Self.manifestURL, fetch: { _ in Data(Self.manifest.utf8) }, today: "2026-12-20")
+      manifestURL: Self.manifestURL, fetch: { _ in Self.manifestData },
+      fetchImage: { _ in Self.png }, today: "2026-12-20")
 
     let names = PlaceholderCover.pool(campaigns: campaigns).map(\.imageName)
-    #expect(names == PlaceholderCover.all.map(\.imageName) + [Self.noel, Self.year])
+    #expect(names == [Self.noel, Self.year])
+    #expect(PlaceholderCover.initial(campaigns: campaigns).imageName == Self.noel)
   }
 
   @Test("With no campaign the pool is exactly the bundled covers")
   @MainActor
   func emptyStoreLeavesBundledPool() {
-    #expect(PlaceholderCover.pool(campaigns: CampaignCovers()) == PlaceholderCover.all)
+    let campaigns = CampaignCovers()
+    #expect(PlaceholderCover.pool(campaigns: campaigns) == PlaceholderCover.all)
+    #expect(PlaceholderCover.initial(campaigns: campaigns) == PlaceholderCover.default)
+  }
+
+  @Test("A cover whose image does not download is left out")
+  @MainActor
+  func undownloadableImageIsSkipped() async {
+    let campaigns = CampaignCovers()
+
+    await campaigns.refresh(
+      manifestURL: Self.manifestURL, fetch: { _ in Self.manifestData },
+      fetchImage: { $0.absoluteString == Self.noel ? nil : Self.png }, today: "2026-12-20")
+
+    #expect(PlaceholderCover.pool(campaigns: campaigns).map(\.imageName) == [Self.year])
+  }
+
+  @Test("When no campaign image downloads, the bundled covers are used")
+  @MainActor
+  func noImageDownloadsFallsBackToBundled() async {
+    let campaigns = CampaignCovers()
+
+    await campaigns.refresh(
+      manifestURL: Self.manifestURL, fetch: { _ in Self.manifestData },
+      fetchImage: { _ in nil }, today: "2026-12-20")
+
+    #expect(campaigns.covers.isEmpty)
+    #expect(PlaceholderCover.pool(campaigns: campaigns) == PlaceholderCover.all)
   }
 
   @Test("No manifest URL, a failed download or an unreadable file all clear the covers")
@@ -166,19 +198,25 @@ struct CampaignCoversTests {
   func failuresClearTheCovers() async {
     let campaigns = CampaignCovers()
     await campaigns.refresh(
-      manifestURL: Self.manifestURL, fetch: { _ in Data(Self.manifest.utf8) }, today: "2026-12-20")
+      manifestURL: Self.manifestURL, fetch: { _ in Self.manifestData },
+      fetchImage: { _ in Self.png }, today: "2026-12-20")
     #expect(campaigns.covers.count == 2)
 
-    await campaigns.refresh(manifestURL: Self.manifestURL, fetch: { _ in nil }, today: "2026-12-20")
+    await campaigns.refresh(
+      manifestURL: Self.manifestURL, fetch: { _ in nil }, fetchImage: { _ in Self.png },
+      today: "2026-12-20")
     #expect(campaigns.covers.isEmpty)
 
     await campaigns.refresh(
-      manifestURL: Self.manifestURL, fetch: { _ in Data(Self.manifest.utf8) }, today: "2026-12-20")
-    await campaigns.refresh(manifestURL: nil, fetch: { _ in Data(Self.manifest.utf8) })
+      manifestURL: Self.manifestURL, fetch: { _ in Self.manifestData },
+      fetchImage: { _ in Self.png }, today: "2026-12-20")
+    await campaigns.refresh(
+      manifestURL: nil, fetch: { _ in Self.manifestData }, fetchImage: { _ in Self.png })
     #expect(campaigns.covers.isEmpty)
 
     await campaigns.refresh(
-      manifestURL: Self.manifestURL, fetch: { _ in Data("oops".utf8) }, today: "2026-12-20")
+      manifestURL: Self.manifestURL, fetch: { _ in Data("oops".utf8) },
+      fetchImage: { _ in Self.png }, today: "2026-12-20")
     #expect(campaigns.covers.isEmpty)
   }
 
@@ -190,8 +228,9 @@ struct CampaignCoversTests {
       manifestURL: "http://cdn.example.com/campaigns.json",
       fetch: { _ in
         Issue.record("fetched a non-HTTPS manifest")
-        return Data(Self.manifest.utf8)
+        return Self.manifestData
       },
+      fetchImage: { _ in Self.png },
       today: "2026-12-20")
     #expect(campaigns.covers.isEmpty)
   }
@@ -205,13 +244,15 @@ struct CampaignCoversTests {
     #expect(PlaceholderCover.remote(url: Self.noel).imageName == Self.noel)
   }
 
-  @Test("The carousel loads a downloaded cover by URL and a bundled one by asset name")
+  @Test("The carousel loads a downloaded cover by URL, with a bundled cover as its fallback")
   func carouselCover() {
     let remote = Cover.generic(id: "1", imageName: Self.noel)
     #expect(remote.artworkURL == Self.noel)
-    #expect(remote.assetName == nil)
+    #expect(PlaceholderCover.all.map(\.imageName).contains(remote.assetName ?? ""))
+    // The same URL always falls back to the same bundled cover.
+    #expect(Cover.generic(id: "2", imageName: Self.noel).assetName == remote.assetName)
 
-    let bundled = Cover.generic(id: "2", imageName: "NoCover-a")
+    let bundled = Cover.generic(id: "3", imageName: "NoCover-a")
     #expect(bundled.artworkURL == nil)
     #expect(bundled.assetName == "NoCover-a")
   }
@@ -221,22 +262,16 @@ struct CampaignCoversTests {
   func remoteCoverIsPublishedByURL() async {
     let campaigns = CampaignCovers()
     await campaigns.refresh(
-      manifestURL: Self.manifestURL, fetch: { _ in Data(Self.manifest.utf8) }, today: "2026-12-20")
+      manifestURL: Self.manifestURL, fetch: { _ in Self.manifestData },
+      fetchImage: { _ in Self.png }, today: "2026-12-20")
     let publisher = FakeNowPlayingPublisher()
     let (coordinator, _) = makeTestCoordinator(nowPlaying: publisher, campaignCovers: campaigns)
     coordinator.play()
 
-    // The cover is a random pick from five, so play songs until a seasonal one is drawn.
-    var published: FakeNowPlayingPublisher.Update?
-    for index in 0..<200 {
-      await coordinator.handleMetadataChanged("Artist \(index) - Title \(index)")
-      if PlaceholderCover.isRemote(coordinator.nowPlaceholderCover) {
-        published = publisher.updates.last
-        break
-      }
-    }
+    await coordinator.handleMetadataChanged("Artist - Title")
 
-    #expect(published != nil, "no seasonal cover was drawn in 200 songs")
+    let published = publisher.updates.last
+    #expect(PlaceholderCover.isRemote(coordinator.nowPlaceholderCover))
     #expect(published?.artworkURL == coordinator.nowPlaceholderCover)
     // There is no bundled asset to name, so the Android drawable lookup is skipped.
     #expect(published?.artworkAssetName == nil)

@@ -10,10 +10,13 @@ struct Cover: Identifiable, Equatable {
 
 extension Cover {
   /// A generic cover for `imageName`: the URL of a downloaded seasonal cover, or the name of a bundled
-  /// asset. The one place that tells the two apart for the carousel.
+  /// asset. The one place that tells the two apart for the carousel. A downloaded cover also carries a
+  /// bundled asset name, which the image view shows if the download fails.
   static func generic(id: String, imageName: String) -> Cover {
     PlaceholderCover.isRemote(imageName)
-      ? Cover(id: id, artworkURL: imageName)
+      ? Cover(
+        id: id, artworkURL: imageName,
+        assetName: PlaceholderCover.fallbackName(forRemote: imageName))
       : Cover(id: id, assetName: imageName)
   }
 }

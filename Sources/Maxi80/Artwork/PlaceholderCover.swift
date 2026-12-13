@@ -38,16 +38,32 @@ struct PlaceholderCover: Equatable, Sendable {
   /// The cover to show when there is nothing to pick for yet — before the first song of a session.
   static let `default` = all[0]
 
-  /// The covers a coverless song may be given: the bundled generic ones plus the covers of every
-  /// active campaign. Every generic cover (the now slot's and every history entry's) comes from
-  /// this pool, so a campaign needs no other hook.
+  /// The cover shown before any song has played: the first campaign cover when a campaign is on,
+  /// otherwise `default`.
+  @MainActor
+  static func initial(campaigns: CampaignCovers = .shared) -> PlaceholderCover {
+    campaigns.covers.first ?? `default`
+  }
+
+  /// The covers a coverless song may be given: the downloaded covers of the active campaigns when
+  /// there are any, otherwise the bundled generic ones. The bundled covers are never mixed in while a
+  /// campaign is on. Every generic cover (the now slot's and every history entry's) comes from this
+  /// pool, so a campaign needs no other hook.
   ///
   /// Resolved per call, not once, because campaigns arrive with the station response, well after the
   /// app's objects are built. The parameter exists only so tests can inject a store instead of
   /// mutating the process-wide one; production calls it bare.
   @MainActor
   static func pool(campaigns: CampaignCovers = .shared) -> [PlaceholderCover] {
-    all + campaigns.covers
+    campaigns.covers.isEmpty ? all : campaigns.covers
+  }
+
+  /// The bundled cover shown in place of a downloaded one that fails to load later, for example after
+  /// the URL cache was cleared while offline. Derived from the URL, so a given cover always falls back
+  /// to the same bundled one.
+  static func fallbackName(forRemote url: String) -> String {
+    let sum = url.utf8.reduce(0) { ($0 + Int($1)) % 9973 }
+    return all[sum % all.count].imageName
   }
 
   /// One cover at random from the pool. Call only where a coverless entry is *created*, never from a

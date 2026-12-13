@@ -67,11 +67,12 @@ public final class RadioPlayerCoordinator {
   /// Read off the newest history entry rather than stored: that entry *is* the current song (it's
   /// appended/healed the moment the song's artwork resolves), so the cover on screen is by
   /// construction the one the song keeps as it slides left into history (issue #70) — no second copy
-  /// to keep in step. Falls back to the default cover when the newest entry has real artwork or
-  /// history is still empty, which is also what the now slot shows before the first song.
+  /// to keep in step. Falls back to the initial cover (`PlaceholderCover.initial`) when the newest entry
+  /// has real artwork or history is still empty, which is also what the now slot shows before the
+  /// first song.
   var nowPlaceholderCover: String {
     guard case .generic(let imageName) = history.last?.cover else {
-      return PlaceholderCover.default.imageName
+      return PlaceholderCover.initial(campaigns: campaignCovers).imageName
     }
     return imageName
   }
